@@ -12,6 +12,8 @@ A private Dalamud plugin by Chocomisu for building one standing-idle collection 
 
 ## Add expressions to an installed mod
 
+**Current Idle** at the top of Expressions shows the standing pose playing now. If you are moving or waiting for a pose to start, it also shows your selected pose. Use **Refresh** to update the mod names after changing Penumbra settings.
+
 1. Open **Expressions** in `/ip`. Click **Refresh** and select the standing pose. The owner shown is the mod that supplies its loop. If it says Pocket, the target is your combined copy. Vanilla and external files are read-only.
 2. Check faces to include and choose **Add selected to mod**. The plugin adds an expression selector to that mod for the current race model, pose and matching animation file. Only the selected expressions take space. Each needs a copy of the loop and, where it follows the same selection, the entry. The estimated size is shown before saving.
 3. Choose one face in that mod’s Penumbra settings or from **Current collection** in Idle Pocket. Re-enter the idle. **Original** restores the mod’s own face, even if it is already smiling. **Straight Face** requests a neutral expression. Refresh after changing mods or options elsewhere.
@@ -43,7 +45,7 @@ Disable the generated Idle Pocket mod in Penumbra to return to the other mods' n
 
 Saved choices and backups are under Idle Pocket Data next to the Penumbra mod root. Each character and race model gets its own generated folder. Prior builds live under History. The source mods must still be installed when rebuilding. They are not read continuously during gameplay.
 
-## Checks on this build
+## Checks on 0.1.3
 
 For female Miqo’te, 39 installed mods supplied 461 selectable variants. The offline test completed all 3,227 variant and slot pairs with original and overridden expressions. A separate test built a seven-slot set, checked its 13 PAP routes, changed the set and simulated a failed update. The expression tests also prepared a face for all 461 variants, exercised all 29 faces on the 13 vanilla routes, and tested expression selection metadata, appending choices and rollback on copies of Bootyful Lift and a generated bundle. The in-game interface, live Penumbra registration and playback still need a live test. No source animations or game files are included in the plugin package.
 

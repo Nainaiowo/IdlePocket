@@ -1,4 +1,7 @@
 using Dalamud.Bindings.ImGui;
+using FFXIVClientStructs.FFXIV.Client.Game.Character;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using System.Numerics;
 
 namespace IdlePocket;
@@ -105,6 +108,7 @@ public sealed partial class Plugin
     void ExpressionPanel()
     {
         var mint = new Vector4(.49f, .91f, .8f, 1);
+        CurrentIdle(in mint);
         if (build != null || faceBusy) { ImGui.TextWrapped(faceBusy ? faceMessage : status); return; }
         ImGui.TextColored(mint, "ACTIVE STANDING IDLES");
         ImGui.SameLine();
@@ -180,5 +184,54 @@ public sealed partial class Plugin
         { try { AddExpressions(); } catch (Exception e) { faceMessage = e.GetBaseException().Message; } }
         ImGui.SameLine(); ImGui.TextDisabled($"{faceChoices.Count} selected   •   about {item.PairBytes * faceChoices.Count / 1048576.0:0.00} MiB");
     }
-}
 
+    // The default idle, pose transitions and loops can each have several timeline IDs.
+    static int IdleSlot(int timeline) => timeline switch
+    {
+        3 or 4 or 5 or 6 or 783 or 9082 or 9084 => 0,
+        1052 or 3123 or 3124 => 1,
+        1053 or 3125 or 3126 => 2,
+        1054 or 3181 or 3182 => 3,
+        1055 or 3183 or 3184 => 4,
+        7404 or 7405 => 5,
+        7406 or 7407 => 6,
+        _ => -1
+    };
+
+    string IdleName(int index)
+    {
+        if (live is { } poses && index < poses.Length)
+            return Library.Label(index) + "   /   " + LiveLabel(poses[index].Loop, index);
+        return Library.Label(index);
+    }
+
+    unsafe void CurrentIdle(in Vector4 mint)
+    {
+        ImGui.TextColored(mint, "CURRENT IDLE");
+        ImGui.SameLine();
+        var me = objects.LocalPlayer;
+        if (me == null || me.Address == 0)
+        {
+            ImGui.TextDisabled("No character loaded.");
+            return;
+        }
+
+        // The playing timeline can differ from the /cpose selection during movement or a delay.
+        int playing = IdleSlot(((Character*)me.Address)->Timeline.TimelineSequencer.TimelineIds[0]);
+        var state = PlayerState.Instance();
+        int selected = state == null ? 0 : state->CurrentPose(EmoteController.PoseType.Idle);
+        if (selected > 6) selected = 0;
+        if (playing < 0)
+        {
+            ImGui.TextDisabled("Not in a standing idle.   Selected: " + IdleName(selected));
+            return;
+        }
+
+        ImGui.TextUnformatted(IdleName(playing));
+        if (playing == 0 && selected > 0)
+        {
+            ImGui.SameLine();
+            ImGui.TextDisabled("(" + Library.Label(selected) + " selected)");
+        }
+    }
+}

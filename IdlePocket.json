@@ -2,7 +2,7 @@
   "Author": "Chocomisu",
   "Name": "Idle Pocket",
   "InternalName": "IdlePocket",
-  "AssemblyVersion": "0.1.3.0",
+  "AssemblyVersion": "1.3.4.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
   "Punchline": "Build a personal set of seven standing idles.",
