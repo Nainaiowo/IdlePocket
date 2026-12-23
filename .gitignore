@@ -1,0 +1,43 @@
+# Local builds, IDE settings and packages
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.zip
+*.dll
+*.pdb
+*.exe
+
+# Local animation samples, probes and generated previews
+/Samples/
+/Probe/
+/preview[0-9]*/
+/share[0-9]*/
+*.pap
+*.tmb
+*.hkx
+
+# Local reports and one-off development scripts
+*.log
+/actions.txt
+/faces.txt
+/fail.txt
+/live-methods.txt
+/mods.txt
+/paths.txt
+/add-expressions.py
+/add-refresh.py
+/face-doc.py
+/face-rebuild.py
+/face-survey.py
+/finalize-expression.py
+/schema.py
+__pycache__/
+
+# Local settings and credentials
+.env
+.env.*
+*.pfx
+*.key
