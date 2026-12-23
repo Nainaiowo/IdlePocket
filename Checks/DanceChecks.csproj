@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Hooks Condition="'$(Hooks)' == ''">$(AppData)\XIVLauncher\addon\Hooks\dev</Hooks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Core/*.cs" />
+    <Reference Include="Lumina" HintPath="$(Hooks)\Lumina.dll" />
+    <Reference Include="Lumina.Excel" HintPath="$(Hooks)\Lumina.Excel.dll" />
+  </ItemGroup>
+</Project>

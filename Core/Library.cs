@@ -23,7 +23,7 @@ internal static class Library
         }
         return dest;
     }
-    internal static Source Read(string root, string dir, string title, int race)
+    internal static Source Read(string root, string dir, string title, int race, Dance[]? dances = null)
     {
         var found = new List<Pick>();
         try
@@ -32,14 +32,24 @@ internal static class Library
             var path = Safe(folder, "meta.json");
             if (!File.Exists(path)) return new(dir, title, found, "No Penumbra metadata found.");
             byte[] b = File.ReadAllBytes(path);
-            if (b.AsSpan().IndexOf("pose0"u8) < 0 && b.AsSpan().IndexOf("idle.pap"u8) < 0) return new(dir, title, found);
+            if (dances == null && b.AsSpan().IndexOf("pose0"u8) < 0 && b.AsSpan().IndexOf("idle.pap"u8) < 0) return new(dir, title, found);
+            if (dances != null && b.AsSpan().IndexOf("emote"u8) < 0 && b.AsSpan().IndexOf("Emote"u8) < 0 && b.AsSpan().IndexOf("EMOTE"u8) < 0) return new(dir, title, found);
             using var doc = JsonDocument.Parse(b.AsMemory(b.AsSpan().StartsWith(new byte[] { 239, 187, 191 }) ? 3 : 0));
             var meta = doc.RootElement;
             var routes = new Dictionary<string, (int slot, bool entry)>(StringComparer.OrdinalIgnoreCase);
-            for (int slot = 0; slot < 7; slot++)
+            for (int slot = 0; slot < (dances?.Length ?? 7); slot++)
             {
-                routes[Pap.Route(race, slot, false)] = (slot, false);
-                if (slot > 0) routes[Pap.Route(race, slot, true)] = (slot, true);
+                if (dances == null)
+                {
+                    routes[Pap.Route(race, slot, false)] = (slot, false);
+                    if (slot > 0) routes[Pap.Route(race, slot, true)] = (slot, true);
+                }
+                else
+                {
+                    var dance = dances[slot];
+                    routes[dance.Route()] = (slot, false);
+                    if (dance.StartKey != null) routes[dance.Route(true)] = (slot, true);
+                }
             }
             var hits = new List<(string group, string label, string id, int slot, bool entry, string file)>();
             void Visit(JsonElement op, string group, string name)
@@ -65,16 +75,17 @@ internal static class Library
                 var matching = entries.FirstOrDefault(x => x.id == h.id).file;
                 matching ??= entries.FirstOrDefault(x => x.id == "base").file;
                 if (matching == null && entries.Select(x => x.file).Distinct().Count() == 1) matching = entries[0].file;
-                found.Add(new(dir, title, Label(h.slot) + "  ·  " + h.label, h.slot, h.file, matching, "", h.id));
+                string label = dances == null ? Label(h.slot) : dances[h.slot].Name;
+                found.Add(new(dir, title, label + "  ·  " + h.label, h.slot, h.file, matching, "", h.id));
             }
-            return new(dir, title, found, found.Count == 0 ? "No matching standing loops for this character model." : "");
+            return new(dir, title, found, found.Count == 0 ? (dances == null ? "No matching standing loops for this character model." : "No matching dances for this character model.") : "");
         }
         catch (Exception ex) { return new(dir, title, [], ex.Message); }
     }
-    internal static Source[] Scan(string root, Dictionary<string, string> mods, int race)
+    internal static Source[] Scan(string root, Dictionary<string, string> mods, int race, Dance[]? dances = null)
     {
         return mods.Where(x => !x.Key.StartsWith("IdlePocket_", StringComparison.OrdinalIgnoreCase))
-            .AsParallel().WithDegreeOfParallelism(3).Select(x => Read(root, x.Key, x.Value, race))
+            .AsParallel().WithDegreeOfParallelism(3).Select(x => Read(root, x.Key, x.Value, race, dances))
             .OrderBy(x => x.Title, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 }

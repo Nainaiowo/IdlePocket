@@ -13,7 +13,8 @@ public sealed partial class Plugin
     string faceStatus = "", faceMessage = "";
     readonly HashSet<string> faceChoices = [];
     (int Race, string Dir, string Root, string[] Paths)? liveContext;
-    Task<(FaceEdit Edit, string Stage)>? faceBuild;
+    Task<(FaceEdit Edit, string Stage, string Home)>? faceBuild;
+    bool savingDance;
     bool faceBusy => faceBuild != null;
 
     FaceTarget CurrentTarget(bool check)
@@ -42,18 +43,18 @@ public sealed partial class Plugin
         try { faces = new ExpressionOptions(CurrentTarget(false)); }
         catch (Exception e) { faceStatus = e.GetBaseException().Message; }
     }
-    void AddExpressions()
+    void AddExpressions(ExpressionOptions options, HashSet<string> choices)
     {
-        CurrentTarget(true);
-        var options = faces!;
-        var keys = Pap.Faces.Keys.Where(faceChoices.Contains).ToArray();
-        faceMessage = "Preparing the expression choices…";
-        var ctx = liveContext!.Value;
-        string save = Library.Safe(Path.GetDirectoryName(ctx.Root)!, "Idle Pocket Data/" + ctx.Dir);
+        savingDance = options.Target.Dance != null;
+        if (savingDance) CurrentDanceTarget();
+        else CurrentTarget(true);
+        var keys = Pap.Faces.Keys.Where(choices.Contains).ToArray();
+        var (path, dir) = savingDance ? (danceContext!.Root, danceContext.Dir) : (liveContext!.Value.Root, liveContext.Value.Dir);
+        string save = Library.Safe(Path.GetDirectoryName(path)!, "Idle Pocket Data/" + dir);
         faceBuild = Task.Run(() =>
         {
             var edit = options.Prepare(keys);
-            return (edit, ExpressionOptions.Stage(edit, save));
+            return (edit, ExpressionOptions.Stage(edit, save), save);
         });
     }
     void UpdateExpressions()
@@ -61,16 +62,16 @@ public sealed partial class Plugin
         if (faceBuild is { IsCompleted: true } t)
         {
             faceBuild = null;
+            ref string message = ref (savingDance ? ref danceMessage : ref faceMessage);
             try
             {
-                var (edit, stage) = t.GetAwaiter().GetResult();
+                var (edit, stage, save) = t.GetAwaiter().GetResult();
                 try
                 {
-                    var target = CurrentTarget(true);
-                    if (faces?.Target != edit.Target || target.Folder != edit.Target.Folder) throw new IOException("Selection changed. Refresh first.");
+                    var target = savingDance ? CurrentDanceTarget() : CurrentTarget(true);
+                    var selected = savingDance ? danceOptions : faces;
+                    if (selected?.Target != edit.Target || target.Folder != edit.Target.Folder) throw new IOException("Selection changed. Refresh first.");
                     string owner = Path.GetFileName(target.Folder);
-                    var ctx = liveContext!.Value;
-                    string save = Library.Safe(Path.GetDirectoryName(ctx.Root)!, "Idle Pocket Data/" + ctx.Dir);
                     ExpressionOptions.Publish(edit, save,
                         () => Check(pi.GetIpcSubscriber<string, string, int>("Penumbra.ReloadMod.V5").InvokeFunc(owner, ""), "Reload"),
                         () =>
@@ -81,10 +82,12 @@ public sealed partial class Plugin
                         }, stage);
                 }
                 finally { ExpressionOptions.ClearStage(stage, edit.Files.Count); }
-                faceMessage = "Saved in " + Path.GetFileName(edit.Target.Folder) + ". Choose a face here or in Penumbra, then re-enter the pose.";
+                message = "Saved in " + Path.GetFileName(edit.Target.Folder) + ". Choose a face here or in Penumbra, then " +
+                    (savingDance ? "restart the dance." : "re-enter the pose.");
             }
-            catch (Exception e) { faceMessage = e.GetBaseException().Message; log.Warning(e, "Expression update failed"); }
-            refresh = true;
+            catch (Exception e) { message = e.GetBaseException().Message; log.Warning(e, "Expression update failed"); }
+            if (savingDance) danceSettingsChanged = true;
+            else refresh = true;
         }
         if (refresh && build == null && !faceBusy)
         {
@@ -92,24 +95,26 @@ public sealed partial class Plugin
             if (faceSlot >= 0) SelectFaceSlot(faceSlot);
         }
     }
-    void UseExpression(string key)
+    string UseExpression(ExpressionOptions item, string key)
     {
-        var target = CurrentTarget(true);
-        var group = faces!.Group;
+        bool dance = item.Target.Dance != null;
+        var target = dance ? CurrentDanceTarget() : CurrentTarget(true);
+        var group = item.Group;
         string owner = Path.GetFileName(target.Folder);
         var (valid, _, current) = pi.GetIpcSubscriber<int, (bool, bool, (Guid, string))>("Penumbra.GetCollectionForObject.V5").InvokeFunc(0);
         if (!valid || current.Item1 == Guid.Empty) throw new IOException("Check your active Penumbra collection.");
         string label = key == "" ? "Original" : Pap.Faces[key];
         Check(pi.GetIpcSubscriber<Guid, string, string, string, string, int>("Penumbra.TrySetModSetting.V5")
             .InvokeFunc(current.Item1, owner, "", group, label), "Expression selection");
-        faceMessage = "Selected " + label + " in " + current.Item2 + ". Re-enter the pose to see the change.";
-        refresh = true;
+        if (dance) danceSettingsChanged = true;
+        else refresh = true;
+        return "Selected " + label + " in " + current.Item2 + (dance ? ". Restart the dance." : ". Re-enter the pose to see the change.");
     }
     void ExpressionPanel()
     {
         var mint = new Vector4(.49f, .91f, .8f, 1);
         CurrentIdle(in mint);
-        if (build != null || faceBusy) { ImGui.TextWrapped(faceBusy ? faceMessage : status); return; }
+        if (build != null || faceBusy) { ImGui.TextWrapped(faceBusy ? "Preparing the expression choices…" : status); return; }
         ImGui.TextColored(mint, "ACTIVE STANDING IDLES");
         ImGui.SameLine();
         if (ImGui.Button("Refresh##faces")) { refresh = true; faceMessage = ""; }
@@ -142,9 +147,16 @@ public sealed partial class Plugin
         if (faceMessage.Length > 0) ImGui.TextWrapped(faceMessage);
         if (faces is not { } item) { ImGui.TextWrapped(faceSlot < 0 ? "No modded standing idles are active. Enable one in Penumbra and refresh." : faceStatus); return; }
         ImGui.TextColored(mint, Library.Label(faceSlot) + "   /   " + live[faceSlot].Loop.Title);
-        if (item.Variant.Length > 0) ImGui.TextWrapped("Variant   " + item.Variant);
-        ImGui.TextUnformatted("Original   " + item.Native + "     •     " + (item.Target.Start != null ? "Entry and loop" : "Loop only"));
-        if (faceSlot != 0 && item.Target.Start == null) ImGui.TextDisabled("The entry is separate or varies independently. It stays untouched.");
+        ExpressionControls(item, faceChoices, ref faceMessage, mint);
+    }
+
+    void ExpressionControls(ExpressionOptions item, HashSet<string> choices, ref string message, Vector4 mint)
+    {
+        var dance = item.Target.Dance;
+        if (dance == null && item.Variant.Length > 0) ImGui.TextWrapped("Variant   " + item.Variant);
+        bool single = dance is { StartKey: null };
+        ImGui.TextUnformatted("Original   " + item.Native + "     •     " + (single ? "One-shot" : item.Target.Start != null ? "Entry and loop" : "Loop only"));
+        if (!single && item.Target.Slot != 0 && item.Target.Start == null) ImGui.TextDisabled("The separate or unsupported entry stays untouched.");
         if (item.Added.Count > 0)
         {
             ImGui.SetNextItemWidth(ImGui.GetFontSize() * 15);
@@ -154,7 +166,7 @@ public sealed partial class Plugin
                 {
                     foreach (var f in item.Added.Prepend(""))
                         if (ImGui.Selectable(f == "" ? "Original" : Pap.Faces[f], item.Active == f))
-                        { try { UseExpression(f); } catch (Exception e) { faceMessage = e.GetBaseException().Message; } }
+                        { try { message = UseExpression(item, f); } catch (Exception e) { message = e.GetBaseException().Message; } }
                 }
                 finally { ImGui.EndCombo(); }
             }
@@ -163,8 +175,8 @@ public sealed partial class Plugin
         var available = Pap.Faces.Keys.Where(f => f != "" && !item.Added.Contains(f)).ToArray();
         if (available.Length == 0) { ImGui.TextDisabled("All 29 expressions are available in this mod."); return; }
         ImGui.Spacing(); ImGui.TextColored(mint, "ADD TO THIS MOD");
-        ImGui.SameLine(); if (ImGui.SmallButton("Select all")) faceChoices.UnionWith(available);
-        ImGui.SameLine(); if (ImGui.SmallButton("Clear")) faceChoices.Clear();
+        ImGui.SameLine(); if (ImGui.SmallButton("Select all")) choices.UnionWith(available);
+        ImGui.SameLine(); if (ImGui.SmallButton("Clear")) choices.Clear();
         if (ImGui.BeginTable("##faces", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(0, ImGui.GetFrameHeightWithSpacing() * 4.6f)))
         {
             try
@@ -172,17 +184,19 @@ public sealed partial class Plugin
                 foreach (var key in available)
                 {
                     ImGui.TableNextColumn();
-                    bool selected = faceChoices.Contains(key);
-                    if (ImGui.Checkbox(Pap.Faces[key], ref selected)) { if (selected) faceChoices.Add(key); else faceChoices.Remove(key); }
+                    bool selected = choices.Contains(key);
+                    if (ImGui.Checkbox(Pap.Faces[key], ref selected)) { if (selected) choices.Add(key); else choices.Remove(key); }
                 }
             }
             finally { ImGui.EndTable(); }
         }
-        ImGui.TextWrapped("Adds choices to this mod for the current character model. Original stays available. An override can omit extra timeline effects.");
-        if (faceChoices.Count == 0) { ImGui.TextDisabled("Check one or more faces to add."); return; }
+        ImGui.TextWrapped(dance == null ? "Adds choices to this mod for the current character model. Original stays available. An override can omit extra timeline effects."
+            : "Adds choices to the selected mod. Shared paths can affect multiple models. Select Original to restore the authored face, then restart the dance.");
+        if (choices.Count == 0) { ImGui.TextDisabled("Check one or more faces to add."); return; }
+        if (item.PairBytes * choices.Count > 512L * 1024 * 1024) { ImGui.TextDisabled("Over 512 MiB. Select fewer expressions at once."); return; }
         if (ImGui.Button("Add selected to mod"))
-        { try { AddExpressions(); } catch (Exception e) { faceMessage = e.GetBaseException().Message; } }
-        ImGui.SameLine(); ImGui.TextDisabled($"{faceChoices.Count} selected   •   about {item.PairBytes * faceChoices.Count / 1048576.0:0.00} MiB");
+        { try { AddExpressions(item, choices); } catch (Exception e) { message = e.GetBaseException().Message; } }
+        ImGui.SameLine(); ImGui.TextDisabled($"{choices.Count} selected   •   about {item.PairBytes * choices.Count / 1048576.0:0.00} MiB");
     }
 
     // The default idle, pose transitions and loops can each have several timeline IDs.

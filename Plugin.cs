@@ -43,6 +43,7 @@ public sealed partial class Plugin : IDalamudPlugin
         aliasRegistered = commands.AddHandler(Alias, new CommandInfo((_, _) => Open()) { HelpMessage = "Open Idle Pocket." });
         if (!aliasRegistered) log.Warning("The /ip shortcut is already in use. Open Idle Pocket with /idlepocket.");
         pi.UiBuilder.OpenMainUi += Open; pi.UiBuilder.OpenConfigUi += Open; pi.UiBuilder.Draw += Draw; framework.Update += Update;
+        log.Information("Idle Pocket {Version} loaded with Idle builder, Expressions and Dances.", typeof(Plugin).Assembly.GetName().Version);
     }
     public void Dispose()
     {
@@ -56,7 +57,7 @@ public sealed partial class Plugin : IDalamudPlugin
         if (aliasRegistered) commands.RemoveHandler(Alias);
         commands.RemoveHandler(Cmd);
     }
-    void Open() { open = true; refresh = true; if (!Busy && !dirty) rescan = true; }
+    void Open() { open = true; refresh = true; dancesStale = true; if (!Busy && !dirty) rescan = true; }
     void Message(string text, bool failed = false) { status = text; error = failed; }
     void Fail(Exception e) { log.Error(e, "Idle Pocket"); Message(e.GetBaseException().Message, true); }
     Dictionary<string, string> Mods() => pi.GetIpcSubscriber<Dictionary<string, string>>("Penumbra.GetModList").InvokeFunc();
@@ -288,6 +289,7 @@ public sealed partial class Plugin : IDalamudPlugin
         }
         if (rescan && !Busy) { rescan = false; refresh = true; try { Scan(); } catch (Exception e) { Fail(e); } }
         UpdateExpressions();
+        UpdateDances();
     }
     void Switch(int i)
     {
@@ -314,6 +316,10 @@ public sealed partial class Plugin : IDalamudPlugin
             if (ImGui.BeginTabItem("Expressions"))
             {
                 try { ExpressionPanel(); } finally { ImGui.EndTabItem(); }
+            }
+            if (ImGui.BeginTabItem("Dances"))
+            {
+                try { DancePanel(); } finally { ImGui.EndTabItem(); }
             }
         }
         finally { ImGui.EndTabBar(); }

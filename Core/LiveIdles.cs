@@ -17,6 +17,16 @@ internal static class LiveIdles
     {
         if (routes.Length != 13 || resolved.Length != routes.Length)
             throw new InvalidDataException("Penumbra returned an incomplete idle list.");
+        var owners = Resolve(root, mods, routes, resolved);
+        LivePose[] result = new LivePose[7];
+        result[0] = new(owners[0], null);
+        for (int i = 1; i < 7; i++) result[i] = new(owners[i * 2 - 1], owners[i * 2]);
+        return result;
+    }
+
+    internal static IdleOwner[] Resolve(string root, IReadOnlyDictionary<string, string> mods, string[] routes, string[] resolved)
+    {
+        if (routes.Length != resolved.Length) throw new InvalidDataException("Penumbra returned an incomplete animation list.");
         var names = new Dictionary<string, string>(mods, StringComparer.OrdinalIgnoreCase);
         string prefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
         IdleOwner Owner(int k)
@@ -36,9 +46,6 @@ internal static class LiveIdles
             return new(names.TryGetValue(folder, out var title) && !string.IsNullOrWhiteSpace(title) ? title : folder, folder, full);
         }
 
-        LivePose[] result = new LivePose[7];
-        result[0] = new(Owner(0), null);
-        for (int i = 1; i < 7; i++) result[i] = new(Owner(i * 2 - 1), Owner(i * 2));
-        return result;
+        return Enumerable.Range(0, routes.Length).Select(Owner).ToArray();
     }
 }

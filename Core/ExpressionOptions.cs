@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace IdlePocket;
 
 // All routing is native to the owning Penumbra mod. No temporary or collection-wide overrides.
-internal sealed record FaceTarget(string Folder, int Race, int Slot, string Loop, string? Start);
+internal sealed record FaceTarget(string Folder, int Race, int Slot, string Loop, string? Start, Dance? Dance = null);
 internal sealed record FaceEdit(FaceTarget Target, byte[] Before, byte[] After, string Group,
     Dictionary<string, byte[]> Files, string[] Options);
 internal sealed class ExpressionOptions
@@ -29,7 +29,7 @@ internal sealed class ExpressionOptions
     static byte[] Read(string folder, string rel)
     {
         string path = Library.Safe(folder, rel);
-        if (new FileInfo(path).Length > 128L * 1024 * 1024) throw new IOException("Standing animation is too large.");
+        if (new FileInfo(path).Length > 128L * 1024 * 1024) throw new IOException("Animation is too large.");
         return File.ReadAllBytes(path);
     }
     static JsonObject Load(byte[] bytes)
@@ -54,7 +54,7 @@ internal sealed class ExpressionOptions
                 if (file != null && Managed(file)) continue;
                 if (file == null && Map(option, route, "FileSwaps") == null) continue;
                 if (Get(group, "Type") is not ("Single" or "Multi") || !Guid.TryParse(Get(option, "Id"), out var id) || id == Guid.Empty)
-                    throw new IOException("Unsupported standing idle option. The mod was left alone.");
+                    throw new IOException("Unsupported animation option. The mod was left alone.");
                 JsonNode? when = new JsonObject { ["Type"] = "Setting", ["Setting"] = id.ToString() };
                 when = Join("And", new[] { when, group["Condition"], option["Condition"] }.OfType<JsonNode>());
                 result.Add(new(file, when, Get(option, "Name"), Number(group, "Page")));
@@ -73,22 +73,24 @@ internal sealed class ExpressionOptions
     // If an earlier enabled option supplies a different file, it must still win.
     static JsonNode? Condition(List<SourceRoute> sources, string file)
     {
-        JsonNode? expr = null;
-        bool always = false;
-        foreach (var s in sources.AsEnumerable().Reverse())
+        // Group competing settings at one level. A nested And per option exceeds the
+        // JSON depth limit for large dance packs with dozens of competing variants.
+        var winners = new List<JsonNode>();
+        var blockers = new List<JsonNode>();
+        foreach (var s in sources)
         {
-            if (s.When == null) { always = Eq.Equals(s.File, file); continue; }
-            if (Eq.Equals(s.File, file))
+            if (!Eq.Equals(s.File, file))
             {
-                if (!always) expr = Join("Or", new[] { s.When, expr }.OfType<JsonNode>());
+                if (s.When != null) blockers.Add(s.When);
+                continue;
             }
-            else if (always || expr != null)
-            {
-                var neg = new JsonObject { ["Type"] = "Not", ["Condition"] = s.When.DeepClone() };
-                expr = Join("And", new[] { neg, expr }.OfType<JsonNode>()); always = false;
-            }
+            var any = Join("Or", blockers);
+            var none = any == null ? null : new JsonObject { ["Type"] = "Not", ["Condition"] = any };
+            var branch = Join("And", new[] { s.When, none }.OfType<JsonNode>());
+            if (branch == null) return null;
+            winners.Add(branch);
         }
-        return expr;
+        return Join("Or", winners);
     }
     static string Signature(SourceRoute s) => s.When?.ToJsonString() ?? "base";
     static bool EntryMatches(List<SourceRoute> loops, List<SourceRoute> entries, string loop, string entry)
@@ -114,8 +116,8 @@ internal sealed class ExpressionOptions
     {
         before = Read(input.Folder, "meta.json");
         meta = Load(before);
-        route = Pap.Route(input.Race, input.Slot, false);
-        entryRoute = Pap.Route(input.Race, input.Slot, true);
+        route = input.Dance?.Route() ?? Pap.Route(input.Race, input.Slot, false);
+        entryRoute = input.Dance is { StartKey: null } ? "" : input.Dance?.Route(true) ?? Pap.Route(input.Race, input.Slot, true);
         sources = Sources(meta, route);
         var loop = Canon(input.Loop);
         Active = "";
@@ -125,13 +127,13 @@ internal sealed class ExpressionOptions
             Active = Pap.Faces.Single(f => f.Value == Get(Rows(owner["Options"]).Single(o => Eq.Equals(Map(o, route), loop)), "Name")).Key;
             loop = sources.Select(x => x.File).OfType<string>().Distinct(Eq).Single(f => GroupId(f).ToString() == Get(owner, "Id").ToLowerInvariant());
         }
-        var src = sources.FirstOrDefault(x => Eq.Equals(x.File, loop)) ?? throw new IOException("This file is not owned by a supported standing option. Refresh and try again.");
+        var src = sources.FirstOrDefault(x => Eq.Equals(x.File, loop)) ?? throw new IOException("This file is not owned by a supported animation option. Refresh and try again.");
         loop = src.File!;
         groupId = GroupId(loop);
         existing = Rows(meta["Groups"]).SingleOrDefault(x => Get(x, "Id").Equals(groupId.ToString(), StringComparison.OrdinalIgnoreCase));
         Variant = src.Label;
         var same = Rows(meta["Groups"]).Select(g => Get(g, "Name")).ToHashSet(Eq);
-        Group = "Expression · " + Library.Label(input.Slot) + " · c" + input.Race.ToString("0000");
+        Group = "Expression · " + (input.Dance?.Name ?? Library.Label(input.Slot)) + " · c" + input.Race.ToString("0000");
         if (Variant.Length > 0) Group += " · " + Variant;
         if (existing != null)
         {
@@ -147,13 +149,22 @@ internal sealed class ExpressionOptions
             }
         }
         else if (same.Contains(Group)) Group += " · " + groupId.ToString("N")[..6];
-        var entry = input.Slot == 0 ? null : input.Start;
+        var entry = input.Dance is { StartKey: null } || input.Slot == 0 ? null : input.Start;
         if (entry != null && Managed(entry)) entry = Sources(meta, entryRoute).FirstOrDefault(x => Signature(x) == Signature(src))?.File
             ?? Map(meta["DefaultData"], entryRoute);
         if (entry != null && !EntryMatches(sources, Sources(meta, entryRoute), loop, Canon(entry))) entry = null;
-        Target = input with { Loop = loop, Start = entry };
         var pap = Read(input.Folder, loop);
-        Native = new Pap(pap).OriginalExpression();
+        Native = input.Dance == null ? new Pap(pap).OriginalExpression() : new Pap(pap).DanceFace();
+        if (entry != null && input.Dance != null)
+        {
+            // An entry can be a prop-only timeline without its own body motion.
+            try { _ = new Pap(Read(input.Folder, entry)).DanceFace(); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or ArgumentException)
+            {
+                entry = null;
+            }
+        }
+        Target = input with { Loop = loop, Start = entry };
         PairBytes = pap.Length + (entry == null ? 0 : new FileInfo(Library.Safe(input.Folder, entry)).Length);
     }
     Guid GroupId(string file) => Id(Get(meta, "Identifier").ToLowerInvariant() + "/" + route + "/" + Canon(file).ToLowerInvariant());
@@ -173,12 +184,12 @@ internal sealed class ExpressionOptions
                 ["Type"] = "Single",
                 ["Id"] = groupId.ToString(),
                 ["Name"] = Group,
-                ["Description"] = "Choose a face for this standing idle. Original keeps the authored expression.",
                 ["Priority"] = Math.Max(priority, 1),
                 ["Page"] = sources.First(x => Eq.Equals(x.File, Target.Loop)).Page,
                 ["DefaultSettings"] = 0,
                 ["Options"] = new JsonArray(new JsonObject { ["Name"] = "Original", ["Id"] = Id(groupId + "/original").ToString() })
             };
+            if (Target.Dance == null) g["Description"] = "Choose a face for this standing idle. Original keeps the authored expression.";
             groups.Add(g);
         }
         else g = Rows(groups).Single(x => Get(x, "Name") == Group);
@@ -193,7 +204,7 @@ internal sealed class ExpressionOptions
             var mappings = new JsonObject();
             void Add(string path, Pap p)
             {
-                var output = p.WithExpression(key);
+                var output = Target.Dance == null ? p.WithExpression(key) : p.WithDanceExpression(key);
                 string rel = Path.Combine(Prefix, groupId.ToString("N"), key, Path.GetFileName(path));
                 mappings[path] = rel; files.Add(rel, output);
             }

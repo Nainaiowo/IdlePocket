@@ -2,7 +2,7 @@ using System.Text;
 using static System.Buffers.Binary.BinaryPrimitives;
 namespace IdlePocket;
 
-internal sealed class Pap
+internal sealed partial class Pap
 {
     internal static readonly Dictionary<string, string> Faces = new()
     {
@@ -59,7 +59,9 @@ internal sealed class Pap
         Check(raw.AsSpan(0, 4).SequenceEqual("pap "u8) && I(raw, 14) == 26);
         head = raw[..26]; int n = ReadUInt16LittleEndian(raw.AsSpan(8));
         int data = I(raw, 18), time = I(raw, 22);
-        Check(n is > 0 and <= 8 && data == 26 + 40 * n && time > data && time < raw.Length);
+        int end = 26 + 40 * n;
+        Check(n is > 0 and <= 8 && data >= end && data - end <= 15 && time > data && time < raw.Length
+            && raw.AsSpan(end, data - end).IndexOfAnyExcept((byte)0) < 0);
         Hkx = raw[data..time];
         for (int i = 0; i < n; i++)
         {
@@ -128,6 +130,9 @@ internal sealed class Pap
         {
             var h = ts[i].Header.ToArray(); WriteInt16LittleEndian(h.AsSpan(34), (short)i); ms.Write(h);
         }
+        // Some animation tools insert zero padding before the motion data.
+        int padding = I(template, 18) - (26 + 40 * ReadUInt16LittleEndian(template.AsSpan(8)));
+        if (padding > 0) ms.Write(new byte[padding]);
         int data = (int)ms.Position; ms.Write(hk);
         int tl = (int)ms.Position;
         foreach (var t in ts)

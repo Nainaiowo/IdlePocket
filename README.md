@@ -22,6 +22,20 @@ The selector uses Penumbra’s own conditions and works with Idle Pocket unloade
 
 Adding choices edits the winning mod’s metadata and adds files under IdlePocketFaces. Everyone using this mod can see the choices. Changing the selection applies to the current collection, including characters sharing it. Replacing the installed mod from another package can remove these local edits. The previous metadata and a list of added files are saved under Idle Pocket Data in the character’s Expression backups folder. Failed registration triggers a rollback unless the metadata changed concurrently. Builder rebuilds carry choices forward for unchanged assignments, including changes to the builder’s default face.
 
+## Add expressions to dances
+
+1. Open **Dances** in `/ip`. Search by mod name or folder, then select the dance and variant. The list includes disabled mods. **Active** marks the file that Penumbra currently resolves for that route. **Select playing** jumps to the current emote when an installed mod supplies it.
+2. For a dance on a different looping emote, turn on **Include other looping emotes**. The default list includes named dances, Hum, Songbird, Wasshoi and Little Ladies' Dance. A shared entry can affect other character models that use the same file.
+3. If a variant is inactive, enable it in Penumbra and click **Refresh**. Browsing never switches your mods. Check the selected mod and file before adding faces.
+4. Choose faces and click **Add selected to mod**. This adds an expression selector to the active mod and saves its previous metadata in the character's Expression backups folder. Generated files are separate from the original animations. The entry changes only when it follows the same selection as the loop.
+5. Choose a face under **Current collection** and restart the dance. Select **Original** and restart to return to the original animation. Everyone using the same collection shares the selection.
+
+The dance editor keeps the motion, non-facial cues and additional animation tracks. Some mods supply facial movement through other files or use a separate entry, so check the result in game.
+
+### Offline checks
+
+Run `dotnet run --project Checks/DanceChecks.csproj -c Release -- "<path to game/sqpack>"` on a machine with the Dalamud development libraries. The checks use the local game files and a temporary test mod. They do not need access to your installed mods.
+
 ## Check active idles
 
 Click **Refresh** to read all 13 standing animation paths from Penumbra for your current character. The **Active in Penumbra** column shows the mod supplying each loop. **Vanilla** means Penumbra is using the original game path. **Split** means the entry transition and loop come from different sources. Select that row to see both names or hover over it to see the resolved file paths. For your own generated set, **Pocket** identifies the saved source when available.
