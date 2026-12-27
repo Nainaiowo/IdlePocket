@@ -1,14 +1,15 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
-<PropertyGroup>
-<Version>1.4.0.0</Version>
-<ImplicitUsings>enable</ImplicitUsings>
-<EnableDefaultItems>false</EnableDefaultItems>
-<Use_DalamudPackager>false</Use_DalamudPackager>
-<NuGetAudit>false</NuGetAudit>
-<OutputPath>bin/$(Configuration)/</OutputPath>
-</PropertyGroup>
-<ItemGroup>
-<Compile Include="Plugin.cs;Expressions.cs;Dances.cs;Core/*.cs"/>
-<None Include="IdlePocket.json" CopyToOutputDirectory="PreserveNewest"/>
-</ItemGroup>
+  <PropertyGroup>
+    <Version>2.1.1.0</Version>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <Use_DalamudPackager>false</Use_DalamudPackager>
+    <NuGetAudit>false</NuGetAudit>
+    <OutputPath>bin/$(Configuration)/</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Animations/*.cs;Mods/*.cs;App/*.cs;UI/*.cs;Game/*.cs" />
+    <None Include="IdlePocket.json;README.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
