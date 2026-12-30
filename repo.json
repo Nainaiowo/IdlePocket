@@ -1,0 +1,19 @@
+[
+  {
+    "Author": "Chocomisu",
+    "Name": "Idle Pocket",
+    "InternalName": "IdlePocket",
+    "AssemblyVersion": "1.4.0.0",
+    "DalamudApiLevel": 15,
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/Nainaiowo/IdlePocket",
+    "Punchline": "Build a personal set of seven standing idles.",
+    "Description": "Use /ip or /idlepocket to check active poses with Refresh and combine standing idles from installed Penumbra mods. The Expressions tab can change the face of each active standing idle without rebuilding your set. The builder creates a separate mod. Adding expressions writes a selector to the active mod and backs up its metadata.",
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "DownloadLinkInstall": "https://github.com/Nainaiowo/IdlePocket/releases/download/v1.4.0/Idle_Pocket_1.4.0.zip",
+    "DownloadLinkUpdate": "https://github.com/Nainaiowo/IdlePocket/releases/download/v1.4.0/Idle_Pocket_1.4.0.zip",
+    "DownloadLinkTesting": "https://github.com/Nainaiowo/IdlePocket/releases/download/v1.4.0/Idle_Pocket_1.4.0.zip"
+  }
+]
